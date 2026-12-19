@@ -1,12 +1,13 @@
 {
-  "projectId": "gen-lang-client-0507589029",
-  "appId": "1:107276937723:web:7276ea0ae1995f0dba835e",
-  "apiKey": "AIzaSyDhXasRoROLpsKrkbZ5PpAHKW7WeEBqIvY",
-  "authDomain": "gen-lang-client-0507589029.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-remixremixremixr-07895e7d-0ba4-4914-9143-bda473f36431",
-  "storageBucket": "gen-lang-client-0507589029.firebasestorage.app",
-  "messagingSenderId": "107276937723",
+  "projectId": "artstudio-6dc3f",
+  "appId": "1:655533880214:android:8e559b831c277be406a3b7",
+  "apiKey": "AIzaSyDNVdiUncWe7tbFjjNR3AzcUcNVtv26pf4",
+  "authDomain": "artstudio-6dc3f.firebaseapp.com",
+  "databaseURL": "https://artstudio-6dc3f-default-rtdb.firebaseio.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "artstudio-6dc3f.firebasestorage.app",
+  "messagingSenderId": "655533880214",
   "measurementId": "",
-  "oAuthClientId": "107276937723-a82m03j330m42ic23u0f1d9b5ossk5ht.apps.googleusercontent.com",
+  "oAuthClientId": "655533880214-qkjqqhtib90pn53b3av49fj0dd6hdjub.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }
