@@ -8,7 +8,6 @@ import {
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
-  signInWithRedirect,
   signOut,
   updateProfile,
   type User,
@@ -208,17 +207,8 @@ export async function signInWithGoogle(): Promise<UserCredential | null> {
         if (retryCode === 'auth/popup-closed-by-user' || retryCode === 'auth/cancelled-popup-request') {
           return null;
         }
-        if (!isEmbeddedIframe() && (retryCode === 'auth/popup-blocked' || retryCode === 'auth/operation-not-supported-in-this-environment')) {
-          await signInWithRedirect(auth, googleAuthProvider).catch(() => null);
-          return null;
-        }
         throw retryErr;
       }
-    }
-    // In top-level windows where popups are blocked, seamlessly fall back to redirect flow
-    if (code === 'auth/popup-blocked' && !isEmbeddedIframe()) {
-      await signInWithRedirect(auth, googleAuthProvider).catch(() => null);
-      return null;
     }
     throw error;
   }
