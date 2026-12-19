@@ -1,0 +1,14 @@
+# robots.txt for Apex Motors Tycoon
+User-agent: *
+Allow: /
+Allow: /guide.html
+Allow: /cars.html
+Allow: /faq.html
+Allow: /og-cover.jpg
+Allow: /og-cover.webp
+Allow: /icon-192.png
+Allow: /icon-512.png
+Allow: /manifest.webmanifest
+Disallow: /api/
+
+Sitemap: https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/sitemap.xml

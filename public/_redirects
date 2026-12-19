@@ -1,0 +1,3 @@
+# SPA fallback for Netlify (serves real static files like /guide.html, /cars.html,
+# /faq.html, /robots.txt, /sitemap.xml, and /assets/* directly before matching /*).
+/*    /index.html   200

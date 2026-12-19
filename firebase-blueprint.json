@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated player account record isolating PII such as email.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the player.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Public player display name.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "settings": {
+          "type": "object",
+          "description": "Persisted player audio, graphics, time preset, weather, camera sensitivity, and orbit speed preferences."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "updatedAt"]
+    },
+    "PlayerPresence": {
+      "title": "PlayerPresence",
+      "description": "Public real-time player presence, world coordinates, animation, vehicle state, lobby membership, and assigned plot index.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "avatarColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "online": { "type": "boolean" },
+        "lobbyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "plotIndex": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" },
+        "rotY": { "type": "number" },
+        "anim": { "type": "string", "enum": ["idle", "walk", "run", "drive"] },
+        "floor": { "type": "integer" },
+        "airborne": { "type": "boolean" },
+        "driving": { "type": ["object", "null"] },
+        "carriedCar": { "type": ["object", "null"] }
+      },
+      "required": ["uid", "name", "avatarColor", "online", "lobbyId", "plotIndex", "updatedAt"]
+    },
+    "PlotClaim": {
+      "title": "PlotClaim",
+      "description": "Immutable first-come ownership reservation guaranteeing unique non-overlapping showroom plot coordinates.",
+      "type": "object",
+      "properties": {
+        "plotIndex": { "type": "integer" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "integer" }
+      },
+      "required": ["plotIndex", "ownerUid", "updatedAt"]
+    },
+    "MarketplaceListingDoc": {
+      "title": "MarketplaceListingDoc",
+      "description": "Cross-account atomic marketplace listing document supporting transaction-locked vehicle purchases.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "carId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "instanceId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "slot": { "type": "integer" },
+        "price": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "sold", "cancelled"] },
+        "buyerUid": { "type": "string", "maxLength": 128 },
+        "listedAt": { "type": "integer" },
+        "updatedAt": { "type": "integer" },
+        "color": { "type": "string", "maxLength": 16 },
+        "custom": { "type": "object" }
+      },
+      "required": ["id", "sellerUid", "sellerName", "carId", "instanceId", "slot", "price", "status", "buyerUid", "listedAt", "updatedAt"]
+    },
+    "ShowroomState": {
+      "title": "ShowroomState",
+      "description": "Persistent player tycoon progress, showroom floors, additional purchased plots, placed cars, city properties, friends, and leaderboard metrics.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of showroom owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Public display name shown on showroom facade and leaderboard.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex color for the player avatar outfit.",
+          "minLength": 4,
+          "maxLength": 9,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "money": { "type": "number", "description": "Current player cash balance." },
+        "incomePerSec": { "type": "number", "description": "Total passive income per second generated by placed cars and city properties." },
+        "level": { "type": "integer", "description": "Showroom building level (unlocked floors count)." },
+        "lightsLevel": { "type": "integer", "description": "Showroom interior lighting upgrade level (0..3)." },
+        "expansionLevel": { "type": "integer", "description": "Showroom physical floorplan expansion level (0..4)." },
+        "hasLift": { "type": "boolean", "description": "Whether the showroom has an installed elevator lift." },
+        "plotIndex": { "type": "integer", "description": "Assigned permanent city plot index for the primary showroom building." },
+        "placedCars": { "type": "array", "description": "Bounded list of cars placed on showroom floor pedestals (max 120)." },
+        "garage": { "type": "array", "description": "Bounded list of unplaced owned cars in storage (max 100)." },
+        "carriedCar": { "type": ["object", "null"], "description": "Optional miniature car currently carried in right hand." },
+        "marketListings": { "type": "array", "description": "Bounded list of player-owned cars listed on the 4 outdoor podiums (max 4)." },
+        "ownedProperties": { "type": "array", "description": "Bounded list of purchased city property IDs (max 20)." },
+        "ownedPlots": { "type": "array", "description": "Bounded list of additional purchased city land plots and built branch showrooms (max 20)." },
+        "activeCarInstanceId": { "type": "string", "description": "Instance ID of active street vehicle." },
+        "friends": { "type": "array", "description": "Bounded list of friend UIDs (max 100)." },
+        "unlockedCars": { "type": "array", "description": "Permanent list of unlocked car model IDs (max 100)." },
+        "playerLevel": { "type": "integer", "description": "Driver progression level (1..500)." },
+        "playerXp": { "type": "number", "description": "Total accumulated driver XP." },
+        "achievements": { "type": "array", "description": "Bounded list of unlocked achievement IDs (max 50)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerUid", "ownerName", "avatarColor", "money", "incomePerSec", "level",
+        "plotIndex", "placedCars", "garage", "ownedProperties", "activeCarInstanceId",
+        "friends", "createdAt", "updatedAt"
+      ]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Immutable player economy audit entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": ["car:buy", "car:sell", "car:upgradeLevel", "car:customize", "showroom:upgrade", "property:buy", "market:buy", "market:sell", "land:buy", "land:build"]
+        },
+        "amount": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "itemId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "timestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uid", "type", "amount", "balanceAfter", "timestamp", "createdAt"]
+    },
+    "LobbyChatMessage": {
+      "title": "LobbyChatMessage",
+      "description": "Real-time multiplayer server chat message synced across lobby participants.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lobbyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "timestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "lobbyId", "uid", "name", "color", "text", "timestamp", "createdAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Private 1-on-1 message persisted under deterministic sorted UID pair conversationId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "minLength": 3, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+__[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "senderColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "timestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "conversationId", "fromUid", "toUid", "senderName", "senderColor", "text", "timestamp", "createdAt"]
+    },
+    "FriendRequestDoc": {
+      "title": "FriendRequestDoc",
+      "description": "Cross-account pending, accepted, or rejected friend request keyed deterministically by fromUid__toUid.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+__[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "fromColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "toColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUid", "fromName", "fromColor", "toUid", "toName", "toColor", "status", "createdAt", "updatedAt"]
+    },
+    "FriendshipDoc": {
+      "title": "FriendshipDoc",
+      "description": "Permanent mutual friendship between two verified player accounts keyed by sorted UID pair.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 3, "maxLength": 260, "pattern": "^[a-zA-Z0-9_\\-]+__[a-zA-Z0-9_\\-]+$" },
+        "uids": { "type": "array", "description": "Sorted two-element array [userA, userB]." },
+        "userA": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userAName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "userAColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "userB": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userBName": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "userBColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "uids", "userA", "userAName", "userAColor", "userB", "userBName", "userBColor", "createdBy", "createdAt", "updatedAt"]
+    },
+    "VoiceSessionDoc": {
+      "title": "VoiceSessionDoc",
+      "description": "Active WebRTC voice chat channel membership, mute status, and speaking state per player.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "avatarColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+        "channel": { "type": "string", "enum": ["none", "friends", "world"] },
+        "lobbyId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "muted": { "type": "boolean" },
+        "speaking": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "avatarColor", "channel", "lobbyId", "muted", "speaking", "active", "updatedAt"]
+    },
+    "VoiceSignalDoc": {
+      "title": "VoiceSignalDoc",
+      "description": "Ephemeral peer-to-peer WebRTC SDP/ICE signaling packet readable and deletable only by sender or receiver.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["friends", "world"] },
+        "kind": { "type": "string", "enum": ["offer", "answer", "ice", "bye"] },
+        "payload": { "type": "string", "minLength": 1, "maxLength": 16384 },
+        "timestamp": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUid", "toUid", "channel", "kind", "payload", "timestamp", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user PII document readable and writable only by the owning user."
+    },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerPresence" },
+      "description": "Player real-time presence and world coordinates readable by signed-in players and writable only by the owning user."
+    },
+    "/plotClaims/{plotIndex}": {
+      "schema": { "$ref": "#/entities/PlotClaim" },
+      "description": "Unique permanent plot claim lock readable by signed-in players and creatable once per unused plot."
+    },
+    "/marketplaceListings/{listingId}": {
+      "schema": { "$ref": "#/entities/MarketplaceListingDoc" },
+      "description": "Multiplayer car marketplace listings supporting atomic buyer claims across accounts."
+    },
+    "/showrooms/{userId}": {
+      "schema": { "$ref": "#/entities/ShowroomState" },
+      "description": "Player showroom, additional land plots, and tycoon progress readable by signed-in players for visiting and leaderboards, writable only by the owner."
+    },
+    "/showrooms/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "Immutable owner-only transaction ledger subcollection beneath each player's showroom."
+    },
+    "/lobbies/{lobbyId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/LobbyChatMessage" },
+      "description": "Real-time multiplayer lobby chat messages."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Separate persistent 1-on-1 private chat messages readable and writable only by the two conversation participants."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequestDoc" },
+      "description": "Cross-account incoming and outgoing friend requests."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/FriendshipDoc" },
+      "description": "Permanent mutual friendships created atomically when a friend request is accepted."
+    },
+    "/voiceSessions/{userId}": {
+      "schema": { "$ref": "#/entities/VoiceSessionDoc" },
+      "description": "Live voice chat channel membership and speaker status."
+    },
+    "/voiceSignals/{signalId}": {
+      "schema": { "$ref": "#/entities/VoiceSignalDoc" },
+      "description": "Ephemeral peer-to-peer WebRTC SDP/ICE signaling relay."
+    }
+  }
+}

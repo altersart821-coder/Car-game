@@ -1,0 +1,696 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable Hardened Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && (
+          request.auth.token.email_verified == true
+          || request.auth.token.firebase.sign_in_provider == 'password'
+        );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidNumericPlotId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 5 && id.matches('^[0-9]+$');
+    }
+
+    function isValidConversationId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 260 && id.matches('^[a-zA-Z0-9_\\-]+__[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isConversationParticipant(conversationId) {
+      return isSignedIn()
+        && isValidConversationId(conversationId)
+        && (
+          conversationId.matches('^' + request.auth.uid + '__.*')
+          || conversationId.matches('.*__' + request.auth.uid + '$')
+        );
+    }
+
+    function isValidUserSettings(s) {
+      return s is map
+        && s.keys().hasAll(['muted', 'graphics', 'timePreset', 'weatherSetting', 'cameraSensitivity', 'autoOrbitSpeed'])
+        && s.keys().hasOnly(['muted', 'graphics', 'timePreset', 'weatherSetting', 'cameraSensitivity', 'autoOrbitSpeed'])
+        && s.muted is bool
+        && s.graphics is string && s.graphics.size() >= 3 && s.graphics.size() <= 16
+        && s.graphics in ['auto', 'low', 'medium', 'high']
+        && s.timePreset is string && s.timePreset.size() >= 4 && s.timePreset.size() <= 16
+        && s.timePreset in ['cycle', 'dawn', 'noon', 'sunset', 'night']
+        && s.weatherSetting is string && s.weatherSetting.size() >= 4 && s.weatherSetting.size() <= 16
+        && s.weatherSetting in ['auto', 'clear', 'sunset', 'overcast', 'rain']
+        && (s.cameraSensitivity is int || s.cameraSensitivity is float)
+        && s.cameraSensitivity >= 0.3 && s.cameraSensitivity <= 3.0
+        && (s.autoOrbitSpeed is int || s.autoOrbitSpeed is float)
+        && s.autoOrbitSpeed >= 0 && s.autoOrbitSpeed <= 3.5;
+    }
+
+    // Validation Blueprint: UserProfile (/users/{userId})
+    function isValidUserProfile(data, isCreate) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'settings', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 32
+        && (!('settings' in data) || isValidUserSettings(data.settings))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!isCreate || data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: PlacedCar & GarageCar map items
+    function isValidCustomMap(custom) {
+      return custom is map
+        && custom.keys().hasOnly(['paintColor', 'rimColor', 'neonColor', 'engineLevel', 'turboLevel', 'handlingLevel', 'carLevel'])
+        && (!('paintColor' in custom) || (custom.paintColor is string && custom.paintColor.size() <= 16))
+        && (!('rimColor' in custom) || (custom.rimColor is string && custom.rimColor.size() <= 16))
+        && (!('neonColor' in custom) || (custom.neonColor is string && custom.neonColor.size() <= 16))
+        && (!('engineLevel' in custom) || (custom.engineLevel is int && custom.engineLevel >= 0 && custom.engineLevel <= 5))
+        && (!('turboLevel' in custom) || (custom.turboLevel is int && custom.turboLevel >= 0 && custom.turboLevel <= 5))
+        && (!('handlingLevel' in custom) || (custom.handlingLevel is int && custom.handlingLevel >= 0 && custom.handlingLevel <= 5))
+        && (!('carLevel' in custom) || (custom.carLevel is int && custom.carLevel >= 1 && custom.carLevel <= 200));
+    }
+
+    function isValidPlacedCarItem(item) {
+      return item is map
+        && item.keys().hasAll(['instanceId', 'carId', 'floor', 'slot'])
+        && item.keys().hasOnly(['instanceId', 'carId', 'floor', 'slot', 'color', 'custom'])
+        && item.instanceId is string && item.instanceId.size() >= 1 && item.instanceId.size() <= 64
+        && item.carId is string && item.carId.size() >= 1 && item.carId.size() <= 64
+        && item.floor is int && item.floor >= 1 && item.floor <= 20
+        && item.slot is int && item.slot >= 0 && item.slot <= 7
+        && (!('color' in item) || (item.color is string && item.color.size() <= 16))
+        && (!('custom' in item) || isValidCustomMap(item.custom));
+    }
+
+    function isValidGarageItem(item) {
+      return item is map
+        && item.keys().hasAll(['instanceId', 'carId'])
+        && item.keys().hasOnly(['instanceId', 'carId', 'color', 'custom'])
+        && item.instanceId is string && item.instanceId.size() >= 1 && item.instanceId.size() <= 64
+        && item.carId is string && item.carId.size() >= 1 && item.carId.size() <= 64
+        && (!('color' in item) || (item.color is string && item.color.size() <= 16))
+        && (!('custom' in item) || isValidCustomMap(item.custom));
+    }
+
+    function isValidMarketListing(item) {
+      return item is map
+        && item.keys().hasAll(['instanceId', 'carId', 'sellerUid', 'sellerName', 'slot', 'price', 'listedAt'])
+        && item.keys().hasOnly(['instanceId', 'carId', 'sellerUid', 'sellerName', 'slot', 'price', 'listedAt', 'color', 'custom'])
+        && item.instanceId is string && item.instanceId.size() >= 1 && item.instanceId.size() <= 64
+        && item.carId is string && item.carId.size() >= 1 && item.carId.size() <= 64
+        && item.sellerUid is string && item.sellerUid == request.auth.uid && isValidId(item.sellerUid)
+        && item.sellerName is string && item.sellerName.size() >= 1 && item.sellerName.size() <= 32
+        && item.slot is int && item.slot >= 0 && item.slot <= 3
+        && (item.price is int || item.price is float) && item.price >= 1 && item.price <= 1000000000000000000.0
+        && item.listedAt is int && item.listedAt >= 0
+        && (!('color' in item) || (item.color is string && item.color.size() <= 16))
+        && (!('custom' in item) || isValidCustomMap(item.custom));
+    }
+
+    function isValidExtraPlotItem(item) {
+      return item is map
+        && item.keys().hasAll(['plotIndex', 'built', 'level', 'placedCars'])
+        && item.keys().hasOnly(['plotIndex', 'built', 'level', 'lightsLevel', 'expansionLevel', 'hasLift', 'placedCars'])
+        && item.plotIndex is int && item.plotIndex >= 0 && item.plotIndex <= 10000
+        && item.built is bool
+        && item.level is int && item.level >= 1 && item.level <= 20
+        && (!('lightsLevel' in item) || (item.lightsLevel is int && item.lightsLevel >= 0 && item.lightsLevel <= 3))
+        && (!('expansionLevel' in item) || (item.expansionLevel is int && item.expansionLevel >= 0 && item.expansionLevel <= 4))
+        && (!('hasLift' in item) || item.hasLift is bool)
+        && item.placedCars is list && item.placedCars.size() <= 60
+        && (item.placedCars.size() == 0 || isValidPlacedCarItem(item.placedCars[0]));
+    }
+
+    // Validation Blueprint: ShowroomState (/showrooms/{userId})
+    function isValidShowroom(data, isCreate) {
+      return data.keys().hasAll([
+          'ownerUid', 'ownerName', 'avatarColor', 'money', 'incomePerSec',
+          'level', 'plotIndex', 'placedCars', 'garage', 'ownedProperties',
+          'activeCarInstanceId', 'friends', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'ownerName', 'avatarColor', 'money', 'incomePerSec',
+          'level', 'lightsLevel', 'expansionLevel', 'hasLift',
+          'plotIndex', 'placedCars', 'garage', 'carriedCar', 'marketListings',
+          'ownedProperties', 'ownedPlots', 'activeCarInstanceId', 'friends',
+          'unlockedCars', 'playerLevel', 'playerXp', 'achievements',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 32
+        && data.avatarColor is string && data.avatarColor.size() >= 4 && data.avatarColor.size() <= 9
+        && data.avatarColor.matches('^#[0-9a-fA-F]{6}$')
+        && (data.money is int || data.money is float) && data.money >= 0 && data.money <= 1000000000000000000.0
+        && (data.incomePerSec is int || data.incomePerSec is float) && data.incomePerSec >= 0 && data.incomePerSec <= 10000000000000000.0
+        && data.level is int && data.level >= 1 && data.level <= 20
+        && (!('lightsLevel' in data) || (data.lightsLevel is int && data.lightsLevel >= 0 && data.lightsLevel <= 3))
+        && (!('expansionLevel' in data) || (data.expansionLevel is int && data.expansionLevel >= 0 && data.expansionLevel <= 4))
+        && (!('hasLift' in data) || data.hasLift is bool)
+        && data.plotIndex is int && data.plotIndex >= 0 && data.plotIndex <= 10000
+        && data.placedCars is list && data.placedCars.size() <= 120
+        && (data.placedCars.size() == 0 || isValidPlacedCarItem(data.placedCars[0]))
+        && data.garage is list && data.garage.size() <= 100
+        && (data.garage.size() == 0 || isValidGarageItem(data.garage[0]))
+        && (!('carriedCar' in data) || data.carriedCar == null || isValidGarageItem(data.carriedCar))
+        && (!('marketListings' in data) || (
+          data.marketListings is list
+          && data.marketListings.size() <= 4
+          && (data.marketListings.size() == 0 || isValidMarketListing(data.marketListings[0]))
+        ))
+        && data.ownedProperties is list && data.ownedProperties.size() <= 20
+        && (data.ownedProperties.size() == 0 || (data.ownedProperties[0] is string && data.ownedProperties[0].size() <= 64))
+        && (!('ownedPlots' in data) || (
+          data.ownedPlots is list
+          && data.ownedPlots.size() <= 20
+          && (data.ownedPlots.size() == 0 || isValidExtraPlotItem(data.ownedPlots[0]))
+        ))
+        && data.activeCarInstanceId is string && data.activeCarInstanceId.size() <= 64
+        && data.friends is list && data.friends.size() <= 100
+        && (data.friends.size() == 0 || isValidId(data.friends[0]))
+        && (!('unlockedCars' in data) || (
+          data.unlockedCars is list
+          && data.unlockedCars.size() <= 100
+          && (data.unlockedCars.size() == 0 || (data.unlockedCars[0] is string && data.unlockedCars[0].size() <= 64))
+        ))
+        && (!('playerLevel' in data) || (data.playerLevel is int && data.playerLevel >= 1 && data.playerLevel <= 500))
+        && (!('playerXp' in data) || ((data.playerXp is int || data.playerXp is float) && data.playerXp >= 0 && data.playerXp <= 1000000000.0))
+        && (!('achievements' in data) || (
+          data.achievements is list
+          && data.achievements.size() <= 50
+          && (data.achievements.size() == 0 || (data.achievements[0] is string && data.achievements[0].size() <= 64))
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!isCreate || data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDrivingSync(drv) {
+      return drv is map
+        && drv.keys().hasAll(['carId', 'color', 'speed', 'steerAngle'])
+        && drv.keys().hasOnly(['carId', 'color', 'rimColor', 'neonColor', 'speed', 'steerAngle'])
+        && drv.carId is string && drv.carId.size() >= 1 && drv.carId.size() <= 64
+        && drv.color is string && drv.color.size() <= 16
+        && (!('rimColor' in drv) || (drv.rimColor is string && drv.rimColor.size() <= 16))
+        && (!('neonColor' in drv) || (drv.neonColor is string && drv.neonColor.size() <= 16))
+        && (drv.speed is int || drv.speed is float)
+        && (drv.steerAngle is int || drv.steerAngle is float);
+    }
+
+    function isValidCarriedSync(car) {
+      return car is map
+        && car.keys().hasAll(['carId', 'color'])
+        && car.keys().hasOnly(['carId', 'color'])
+        && car.carId is string && car.carId.size() >= 1 && car.carId.size() <= 64
+        && car.color is string && car.color.size() <= 16;
+    }
+
+    // Validation Blueprint: PlayerPresence (/presence/{userId})
+    function isValidPresence(data) {
+      return data.keys().hasAll(['uid', 'name', 'avatarColor', 'online', 'lobbyId', 'plotIndex', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'name', 'avatarColor', 'online', 'lobbyId', 'plotIndex', 'updatedAt',
+          'x', 'y', 'z', 'rotY', 'anim', 'floor', 'airborne', 'driving', 'carriedCar'
+        ])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && data.avatarColor is string && data.avatarColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.online is bool
+        && data.lobbyId is string && data.lobbyId.size() >= 1 && data.lobbyId.size() <= 64 && isValidId(data.lobbyId)
+        && data.plotIndex is int && data.plotIndex >= 0 && data.plotIndex <= 10000
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && (!('x' in data) || ((data.x is int || data.x is float) && data.x >= -2600 && data.x <= 2600))
+        && (!('y' in data) || ((data.y is int || data.y is float) && data.y >= -10 && data.y <= 200))
+        && (!('z' in data) || ((data.z is int || data.z is float) && data.z >= -2600 && data.z <= 2600))
+        && (!('rotY' in data) || (data.rotY is int || data.rotY is float))
+        && (!('anim' in data) || (data.anim is string && data.anim in ['idle', 'walk', 'run', 'drive']))
+        && (!('floor' in data) || (data.floor is int && data.floor >= 1 && data.floor <= 20))
+        && (!('airborne' in data) || data.airborne is bool)
+        && (!('driving' in data) || data.driving == null || isValidDrivingSync(data.driving))
+        && (!('carriedCar' in data) || data.carriedCar == null || isValidCarriedSync(data.carriedCar));
+    }
+
+    function isValidPlotClaim(data, plotId) {
+      return data.keys().hasAll(['plotIndex', 'ownerUid', 'updatedAt'])
+        && data.keys().hasOnly(['plotIndex', 'ownerUid', 'updatedAt'])
+        && data.plotIndex is int && data.plotIndex >= 0 && data.plotIndex <= 10000
+        && string(data.plotIndex) == plotId
+        && data.ownerUid is string && data.ownerUid == request.auth.uid && isValidId(data.ownerUid)
+        && data.updatedAt is int && data.updatedAt >= 0;
+    }
+
+    function isValidMarketplaceDocCreate(data, listingId) {
+      return data.keys().hasAll([
+          'id', 'sellerUid', 'sellerName', 'carId', 'instanceId', 'slot', 'price',
+          'status', 'buyerUid', 'listedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sellerUid', 'sellerName', 'carId', 'instanceId', 'slot', 'price',
+          'status', 'buyerUid', 'listedAt', 'updatedAt', 'color', 'custom'
+        ])
+        && data.id is string && data.id == listingId && isValidId(data.id)
+        && data.sellerUid is string && data.sellerUid == request.auth.uid && isValidId(data.sellerUid)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 32
+        && data.carId is string && data.carId.size() >= 1 && data.carId.size() <= 64
+        && data.instanceId is string && data.instanceId.size() >= 1 && data.instanceId.size() <= 64
+        && data.slot is int && data.slot >= 0 && data.slot <= 3
+        && (data.price is int || data.price is float) && data.price >= 1 && data.price <= 1000000000000.0
+        && data.status == 'active'
+        && data.buyerUid == ''
+        && data.listedAt is int && data.listedAt >= 0
+        && data.updatedAt is int && data.updatedAt >= 0
+        && (!('color' in data) || (data.color is string && data.color.size() <= 16))
+        && (!('custom' in data) || isValidCustomMap(data.custom));
+    }
+
+    // Validation Blueprint: TransactionRecord (/showrooms/{userId}/transactions/{transactionId})
+    function isValidTransaction(data, txId) {
+      return data.keys().hasAll(['id', 'uid', 'type', 'amount', 'balanceAfter', 'timestamp', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'type', 'amount', 'balanceAfter', 'itemId', 'itemName', 'timestamp', 'createdAt'])
+        && data.id is string && data.id == txId && data.id.size() >= 1 && data.id.size() <= 64 && isValidId(data.id)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.type is string && data.type.size() >= 1 && data.type.size() <= 32
+        && data.type in ['car:buy', 'car:sell', 'car:upgradeLevel', 'car:customize', 'showroom:upgrade', 'property:buy', 'market:buy', 'market:sell', 'land:buy', 'land:build']
+        && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 1000000000000000000.0
+        && (data.balanceAfter is int || data.balanceAfter is float) && data.balanceAfter >= 0 && data.balanceAfter <= 1000000000000000000.0
+        && (!('itemId' in data) || (data.itemId is string && data.itemId.size() >= 1 && data.itemId.size() <= 64))
+        && (!('itemName' in data) || (data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 80))
+        && data.timestamp is int && data.timestamp >= 0
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Validation Blueprint: LobbyChatMessage (/lobbies/{lobbyId}/messages/{messageId})
+    function isValidLobbyMessage(data, lobbyId, messageId) {
+      return data.keys().hasAll(['id', 'lobbyId', 'uid', 'name', 'color', 'text', 'timestamp', 'createdAt'])
+        && data.keys().hasOnly(['id', 'lobbyId', 'uid', 'name', 'color', 'text', 'timestamp', 'createdAt'])
+        && data.id is string && data.id == messageId && data.id.size() >= 1 && data.id.size() <= 64 && isValidId(data.id)
+        && data.lobbyId is string && data.lobbyId == lobbyId && data.lobbyId.size() >= 1 && data.lobbyId.size() <= 64 && isValidId(data.lobbyId)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && data.color is string && data.color.size() >= 4 && data.color.size() <= 9 && data.color.matches('^#[0-9a-fA-F]{6}$')
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 200
+        && data.timestamp is int && data.timestamp >= 0
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Validation Blueprint: DirectMessage (/conversations/{conversationId}/messages/{messageId})
+    function isValidDirectMessage(data, conversationId, messageId) {
+      return data.keys().hasAll(['id', 'conversationId', 'fromUid', 'toUid', 'senderName', 'senderColor', 'text', 'timestamp', 'createdAt'])
+        && data.keys().hasOnly(['id', 'conversationId', 'fromUid', 'toUid', 'senderName', 'senderColor', 'text', 'timestamp', 'createdAt'])
+        && data.id is string && data.id == messageId && data.id.size() >= 1 && data.id.size() <= 64 && isValidId(data.id)
+        && data.conversationId is string && data.conversationId == conversationId && isValidConversationId(data.conversationId)
+        && data.fromUid is string && data.fromUid == request.auth.uid && isValidId(data.fromUid)
+        && data.toUid is string && data.toUid != request.auth.uid && isValidId(data.toUid)
+        && (
+          data.conversationId == (data.fromUid + '__' + data.toUid)
+          || data.conversationId == (data.toUid + '__' + data.fromUid)
+        )
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 32
+        && data.senderColor is string && data.senderColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 200
+        && data.timestamp is int && data.timestamp >= 0
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function friendshipOtherUid(data) {
+      return data.userA == request.auth.uid ? data.userB : data.userA;
+    }
+
+    // Validation Blueprint: FriendRequestDoc (/friendRequests/{requestId})
+    function isValidFriendRequest(data, requestId, isCreate) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'fromName', 'fromColor', 'toUid', 'toName', 'toColor', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'fromName', 'fromColor', 'toUid', 'toName', 'toColor', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == requestId && isValidConversationId(data.id)
+        && data.fromUid is string && isValidId(data.fromUid)
+        && data.toUid is string && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.id == (data.fromUid + '__' + data.toUid)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 32
+        && data.fromColor is string && data.fromColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 32
+        && data.toColor is string && data.toColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.status is string && data.status in ['pending', 'accepted', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!isCreate || data.createdAt == request.time)
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: FriendshipDoc (/friendships/{pairId})
+    function isValidFriendship(data, pairId, isCreate) {
+      return data.keys().hasAll([
+          'id', 'uids', 'userA', 'userAName', 'userAColor', 'userB', 'userBName', 'userBColor', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uids', 'userA', 'userAName', 'userAColor', 'userB', 'userBName', 'userBColor', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == pairId && isValidConversationId(data.id)
+        && data.userA is string && isValidId(data.userA)
+        && data.userB is string && isValidId(data.userB)
+        && data.userA < data.userB
+        && data.id == (data.userA + '__' + data.userB)
+        && data.uids is list && data.uids.size() == 2
+        && data.uids[0] == data.userA && data.uids[1] == data.userB
+        && (data.userA == request.auth.uid || data.userB == request.auth.uid)
+        && data.userAName is string && data.userAName.size() >= 1 && data.userAName.size() <= 32
+        && data.userAColor is string && data.userAColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.userBName is string && data.userBName.size() >= 1 && data.userBName.size() <= 32
+        && data.userBColor is string && data.userBColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!isCreate || (data.createdAt == request.time && data.createdBy == request.auth.uid))
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: VoiceSessionDoc (/voiceSessions/{userId})
+    function isValidVoiceSession(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'avatarColor', 'channel', 'lobbyId', 'muted', 'speaking', 'active', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'avatarColor', 'channel', 'lobbyId', 'muted', 'speaking', 'active', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
+        && data.avatarColor is string && data.avatarColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.channel is string && data.channel in ['none', 'friends', 'world']
+        && data.lobbyId is string && data.lobbyId.size() >= 1 && data.lobbyId.size() <= 64 && isValidId(data.lobbyId)
+        && data.muted is bool
+        && data.speaking is bool
+        && data.active is bool
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // Validation Blueprint: VoiceSignalDoc (/voiceSignals/{signalId})
+    function isValidVoiceSignal(data, signalId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'toUid', 'channel', 'kind', 'payload', 'timestamp', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'toUid', 'channel', 'kind', 'payload', 'timestamp', 'createdAt'
+        ])
+        && data.id is string && data.id == signalId && isValidId(data.id)
+        && data.fromUid is string && data.fromUid == request.auth.uid && isValidId(data.fromUid)
+        && data.toUid is string && data.toUid != request.auth.uid && isValidId(data.toUid)
+        && data.channel is string && data.channel in ['friends', 'world']
+        && data.kind is string && data.kind in ['offer', 'answer', 'ice', 'bye']
+        && data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 16384
+        && data.timestamp is int && data.timestamp >= 0
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    // Private User PII Collection
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), true);
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), false)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'settings', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Real-time Online/Offline Player Presence & Movement
+    match /presence/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 200;
+      allow create, update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidPresence(incoming());
+      allow delete: if false;
+    }
+
+    // Permanent Non-Overlapping Plot Claims
+    match /plotClaims/{plotIndex} {
+      allow get: if isValidNumericPlotId(plotIndex) && isSignedIn();
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 500;
+      allow create: if isValidNumericPlotId(plotIndex)
+        && isVerified()
+        && isValidPlotClaim(incoming(), plotIndex);
+      allow update: if isValidNumericPlotId(plotIndex)
+        && isVerified()
+        && existing().ownerUid == request.auth.uid
+        && isValidPlotClaim(incoming(), plotIndex);
+      allow delete: if false;
+    }
+
+    // Cross-Account Atomic Marketplace Listings
+    match /marketplaceListings/{listingId} {
+      allow get: if isValidId(listingId) && isSignedIn();
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && resource.data.sellerUid == request.auth.uid;
+      allow create: if isValidId(listingId)
+        && isVerified()
+        && isValidMarketplaceDocCreate(incoming(), listingId);
+      allow update: if isValidId(listingId)
+        && isVerified()
+        && (
+          (
+            existing().sellerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'price', 'updatedAt'])
+            && incoming().status in ['active', 'cancelled']
+            && (incoming().price is int || incoming().price is float) && incoming().price >= 1
+            && incoming().updatedAt is int && incoming().updatedAt >= 0
+          )
+          || (
+            existing().status == 'active'
+            && existing().sellerUid != request.auth.uid
+            && incoming().status == 'sold'
+            && incoming().buyerUid == request.auth.uid
+            && incoming().updatedAt is int && incoming().updatedAt >= 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'buyerUid', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(listingId)
+        && isVerified()
+        && existing().sellerUid == request.auth.uid;
+    }
+
+    // Publicly Visitable Showrooms & Leaderboard Progress
+    match /showrooms/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 200;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidShowroom(incoming(), true);
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidShowroom(incoming(), false)
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName', 'avatarColor', 'money', 'incomePerSec',
+          'level', 'lightsLevel', 'expansionLevel', 'hasLift',
+          'plotIndex', 'placedCars', 'garage', 'carriedCar', 'marketListings',
+          'ownedProperties', 'ownedPlots', 'activeCarInstanceId', 'friends',
+          'unlockedCars', 'playerLevel', 'playerXp', 'achievements', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Immutable Economy Transaction Ledger
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId)
+          && isValidId(transactionId)
+          && isOwner(userId)
+          && existing().uid == request.auth.uid;
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && request.query.limit != null
+          && request.query.limit <= 100;
+        allow create: if isValidId(userId)
+          && isValidId(transactionId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidTransaction(incoming(), transactionId)
+          && exists(/databases/$(database)/documents/showrooms/$(userId));
+        allow update, delete: if false;
+      }
+    }
+
+    // Multiplayer Lobby Chat Messages
+    match /lobbies/{lobbyId}/messages/{messageId} {
+      allow get: if isValidId(lobbyId) && isValidId(messageId) && isSignedIn();
+      allow list: if isValidId(lobbyId)
+        && isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100;
+      allow create: if isValidId(lobbyId)
+        && isValidId(messageId)
+        && isVerified()
+        && isValidLobbyMessage(incoming(), lobbyId, messageId);
+      allow update, delete: if false;
+    }
+
+    // Separate Private 1-on-1 Player Conversations
+    match /conversations/{conversationId}/messages/{messageId} {
+      allow get: if isValidId(messageId)
+        && isConversationParticipant(conversationId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isConversationParticipant(conversationId)
+        && request.query.limit != null
+        && request.query.limit <= 100;
+      allow create: if isValidId(messageId)
+        && isVerified()
+        && isConversationParticipant(conversationId)
+        && isValidDirectMessage(incoming(), conversationId, messageId);
+      allow update, delete: if false;
+    }
+
+    // Real-Time Cross-Account Friend Requests
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidConversationId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isVerified()
+        && isValidConversationId(requestId)
+        && isValidFriendRequest(incoming(), requestId, true)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending';
+      allow update: if isVerified()
+        && isValidConversationId(requestId)
+        && isValidFriendRequest(incoming(), requestId, false)
+        && incoming().id == existing().id
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            existing().toUid == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status in ['accepted', 'rejected']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            existing().fromUid == request.auth.uid
+            && existing().status == 'rejected'
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'fromName', 'fromColor', 'updatedAt'])
+          )
+        );
+      allow delete: if isVerified()
+        && isValidConversationId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // Permanent Mutual Friendships (requires atomic acceptance of matching request)
+    match /friendships/{pairId} {
+      allow get: if isSignedIn()
+        && isValidConversationId(pairId)
+        && (existing().userA == request.auth.uid || existing().userB == request.auth.uid);
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && request.auth.uid in resource.data.uids;
+      allow create: if isVerified()
+        && isValidConversationId(pairId)
+        && isValidFriendship(incoming(), pairId, true)
+        && getAfter(/databases/$(database)/documents/friendRequests/$(friendshipOtherUid(incoming()) + '__' + request.auth.uid)).data.status == 'accepted';
+      allow update: if isVerified()
+        && isValidConversationId(pairId)
+        && isValidFriendship(incoming(), pairId, false)
+        && (existing().userA == request.auth.uid || existing().userB == request.auth.uid)
+        && incoming().id == existing().id
+        && incoming().uids == existing().uids
+        && incoming().userA == existing().userA
+        && incoming().userB == existing().userB
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['userAName', 'userAColor', 'userBName', 'userBColor', 'updatedAt']);
+      allow delete: if isVerified()
+        && isValidConversationId(pairId)
+        && (existing().userA == request.auth.uid || existing().userB == request.auth.uid);
+    }
+
+    // Real-Time Voice Chat Channel Sessions
+    match /voiceSessions/{userId} {
+      allow get: if isValidId(userId) && isSignedIn();
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 200;
+      allow create, update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidVoiceSession(incoming());
+      allow delete: if isValidId(userId) && isVerified() && isOwner(userId);
+    }
+
+    // Ephemeral Peer-to-Peer WebRTC Voice Signals
+    match /voiceSignals/{signalId} {
+      allow get: if isValidId(signalId)
+        && isSignedIn()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && request.query.limit != null
+        && request.query.limit <= 100
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isValidId(signalId)
+        && isVerified()
+        && isValidVoiceSignal(incoming(), signalId);
+      allow update: if false;
+      allow delete: if isValidId(signalId)
+        && isVerified()
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+  }
+}

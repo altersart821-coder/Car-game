@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+  <url>
+    <loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/og-cover.jpg</image:loc>
+      <image:title>Apex Motors Tycoon – 3D Multiplayer Car Showroom Game</image:title>
+      <image:caption>Multi-floor glass car showroom filled with supercars and hypercars inside a sunlit 3D multiplayer city.</image:caption>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/guide.html</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+    <image:image>
+      <image:loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/og-cover.jpg</image:loc>
+      <image:title>How to Play Apex Motors Tycoon</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/cars.html</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.85</priority>
+    <image:image>
+      <image:loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/og-cover.jpg</image:loc>
+      <image:title>Apex Motors Tycoon 64-Vehicle Car Catalog Across 8 Tiers</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://ais-pre-2smdayeer3udazvcklvvpj-719769015626.asia-east1.run.app/faq.html</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+</urlset>
